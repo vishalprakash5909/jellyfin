@@ -1,0 +1,72 @@
+# Jellyfin media server (port 8328 = tunnel door, 8329 = full LAN/tailnet door). Plan: docs/Jellyfin-Plan.pdf
+# Docker paths use ${VOL1} (=/Volumes/Expansion), NOT /mnt/vol1 (OrbStack's VM has its own /mnt).
+# Start (tunnel door only, safe before the first-run wizard):   docker compose up -d
+# After bin/first-run.sh has finished the wizard (it does this itself): docker compose --profile lan up -d
+name: ${APP_NAME}
+x-log: &log
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:10.11.11          # stable line; pinned on purpose (bump deliberately)
+    container_name: jellyfin
+    user: "501:20"                             # owner of the drive's files (vishalprakash:staff)
+    restart: unless-stopped
+    logging: *log
+    # no ports: only the gate containers reach it (internal network)
+    environment:
+      JELLYFIN_PublishedServerUrl: http://192.168.68.60:8329   # what LAN auto-discovery tells the TV
+      TZ: Asia/Kolkata
+    mem_limit: 1536m
+    cpus: 4
+    volumes:
+      - ${VOL1}/apps/${PORT}-${APP_NAME}/config:/config      # settings, users, library DB (on the drive)
+      - ${VOL1}/apps/${PORT}-${APP_NAME}/cache:/cache        # image cache
+      - ${VOL1}/media/transcodes:/transcode                  # scratch space if a transcode is ever needed
+      - ${VOL1}/media/library/movies:/media/movies:ro        # read-only: Jellyfin can never change your files
+      - ${VOL1}/media/library/tv:/media/shows:ro
+      - ${VOL1}/media/library/music:/media/music:ro
+      - ${VOL1}/logs/apps/${APP_NAME}:/config/log            # app logs on the shared log tree
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8096/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # Tunnel door: Cloudflare Access -> tunnel -> 127.0.0.1:8328. Web pages only; video/audio bytes refused (Cloudflare free-plan terms).
+  gate-web:
+    image: nginx:1.29-alpine
+    container_name: jellyfin-gate-web
+    restart: unless-stopped
+    logging: *log
+    depends_on: { jellyfin: { condition: service_healthy } }
+    ports: ["127.0.0.1:${PORT}:8328"]
+    volumes:
+      - ./gate/web.conf:/etc/nginx/nginx.conf:ro
+      - ${VOL1}/logs/access/${APP_NAME}:/var/log/nginx
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8328/health | grep -q Healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Full door: home LAN (TV, phone) and Tailscale. Everything allowed. Not reachable from the internet (router forwards nothing).
+  # Profile "lan": started by bin/first-run.sh only after the first-run wizard is finished.
+  gate-full:
+    image: nginx:1.29-alpine
+    container_name: jellyfin-gate-full
+    profiles: ["lan"]
+    restart: unless-stopped
+    logging: *log
+    depends_on: { jellyfin: { condition: service_healthy } }
+    ports: ["8329:8329"]
+    volumes:
+      - ./gate/full.conf:/etc/nginx/nginx.conf:ro
+      - ${VOL1}/logs/access/${APP_NAME}:/var/log/nginx
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8329/health | grep -q Healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

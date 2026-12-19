@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Jellyfin: guide</title><style>
+@page { size: A4; margin: 16mm 14mm; }
+*{box-sizing:border-box}
+body{font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;color:#1c2330;font-size:10.2pt;line-height:1.5;margin:0}
+h1{font-size:23pt;color:#12399b;margin:0 0 4px}
+h2{font-size:13.5pt;color:#12399b;margin:22px 0 8px;padding-bottom:4px;border-bottom:2px solid #dfe6f5;page-break-after:avoid}
+h3{font-size:11pt;margin:12px 0 4px;page-break-after:avoid}
+p{margin:6px 0} .sub{color:#6b7587;font-size:9.5pt;margin-bottom:10px}
+.goal{background:#eef3fc;border-left:4px solid #12399b;padding:9px 12px;margin:10px 0}
+.warn{background:#fff6e5;border-left:4px solid #d98a00;padding:9px 12px;margin:10px 0}
+.ok{background:#eaf7ef;border-left:4px solid #2a9456;padding:9px 12px;margin:10px 0}
+ul,ol{margin:6px 0 6px 18px;padding:0} li{margin:2px 0}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:9.3pt} tr{page-break-inside:avoid}
+th{background:#f3f6fb;text-align:left} th,td{border:1px solid #dfe6f5;padding:5px 8px;vertical-align:top}
+code,.m{font-family:Menlo,monospace;font-size:8.7pt;background:#f3f5f9;padding:0 3px;border-radius:3px}
+pre{font-family:Menlo,monospace;font-size:8.3pt;background:#f3f5f9;padding:8px 10px;border-radius:4px;line-height:1.35;white-space:pre-wrap}
+.pb{page-break-before:always}
+</style></head><body><h1>Jellyfin: how to use it</h1>
+<div class="sub">Guide written 2026-12-19. Plan and reasons: Jellyfin-Plan.pdf. App folder apps/8328-jellyfin. Status when written: containers built and healthy; one-time first-run step still to be done by Vi.</div>
+<div class="goal">Addresses. <b>Home (TV, phone):</b> http://192.168.68.60:8329 &nbsp; <b>Away (Tailscale on):</b> http://vol1-home.tail3fa118.ts.net:8329 &nbsp; <b>Web page, admin, Quick Connect approval from anywhere:</b> https://jellyfin.vedassync.in (email code first). Video does <b>not</b> play on the last one, on purpose (Cloudflare terms).</div>
+<h2>1. One-time setup (Vi, 2 minutes)</h2>
+<p>Open Terminal and run the one command below. It asks you to type a break-glass admin password (hidden), keeps it in the vault, finishes Jellyfin's setup, creates the Movies / Shows / Music libraries, turns Quick Connect on, and then opens the home door (port 8329).</p>
+<pre>/Volumes/Expansion/apps/8328-jellyfin/bin/first-run.sh</pre>
+<p>The admin user is called <code>vi-admin</code>. You only need the password to sign in on the web page the first time, to add people later, or if something breaks. Read it from the vault: <code>/Volumes/Expansion/vault/bin/secret get apps/jellyfin ADMIN_PASSWORD --reveal</code></p>
+<h2>2. Put movies on the drive</h2>
+<table><tr><th>Type</th><th>Folder on the drive</th><th>Name files like</th></tr>
+<tr><td>Movies</td><td>media/library/movies</td><td>Movies/Inception (2010)/Inception (2010).mkv</td></tr>
+<tr><td>Shows</td><td>media/library/tv</td><td>Shows/Severance/Season 01/Severance S01E01.mkv</td></tr>
+<tr><td>Music</td><td>media/library/music</td><td>Music/Artist/Album/01 Track.flac</td></tr></table>
+<p>Jellyfin scans on a schedule and when you press <b>Scan library</b> (Dashboard, Libraries). Correct names matter: with them Jellyfin fetches posters and descriptions by itself. Jellyfin sees these folders read-only, so it never changes or deletes a file.</p>
+<h2>3. Watch on the TCL TV</h2>
+<ol><li>TV: Play Store, install <b>Jellyfin</b> (official, free).</li>
+<li>Open it, <b>Add server</b>, address <code>http://192.168.68.60:8329</code>.</li>
+<li>Choose <b>Quick Connect</b>. The TV shows a 6-digit code.</li>
+<li>Phone or laptop (signed in to Jellyfin): profile picture, <b>Quick Connect</b>, type the code. The TV signs in; you never type a password with the remote.</li>
+<li>Keep "Direct play" on. If a file stutters or says "transcoding", the file format is the cause (see 5).</li></ol>
+<div class="warn">Give the Mac a fixed address in the Deco app (Reservation for 192.168.68.60). If the address changes the TV will say "server not found": edit the server address in the TV app.</div>
+<h2>4. Watch on the phone and away from home</h2>
+<ul><li>Install <b>Jellyfin</b> (Android, Play Store). At home use the home address; away turn Tailscale on and use the Tailscale address. Sign in with Quick Connect the same way.</li>
+<li>In a browser anywhere: jellyfin.vedassync.in for browsing and admin only. Playback there shows a clear message and does not stream.</li></ul>
+<h2>5. If something is not right</h2>
+<table><tr><th>Symptom</th><th>Do this</th></tr>
+<tr><td>TV cannot find the server</td><td>Check the Mac is awake and the address; open http://192.168.68.60:8329/health in a phone browser on the same Wi-Fi: should say Healthy.</td></tr>
+<tr><td>Stutter or "transcoding" message</td><td>File uses something the TV cannot decode directly (DTS audio, 4K remux, image subtitles). Use a different copy (H.264/HEVC + AAC/AC3, SRT subtitles). CPU transcoding is slow on this Mac.</td></tr>
+<tr><td>Library empty</td><td>Drive connected? Files in the folders above and named properly? Dashboard, Libraries, Scan.</td></tr>
+<tr><td>Web page asks for a Jellyfin login</td><td>Expected in phase 1: sign in as vi-admin. Phase 2 (SSO plugin, needs Vi's yes) removes that.</td></tr>
+<tr><td>Logs</td><td>logs/apps/jellyfin (Jellyfin), logs/access/jellyfin (gates); <code>docker logs jellyfin</code></td></tr></table>
+<h2>6. Commands</h2>
+<pre>cd /Volumes/Expansion/apps/8328-jellyfin
+docker compose up -d                  # tunnel door + Jellyfin
+docker compose --profile lan up -d    # also the home/Tailscale door (first-run.sh does this)
+docker compose --profile lan down     # stop everything
+docker ps --filter name=jellyfin      # status</pre>
+</body></html>
