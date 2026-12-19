@@ -1,6 +1,6 @@
 # Phase 2: passwordless web login (Jellyfin SSO plugin + Cloudflare Access OIDC)
 
-Status 2026-12-20: PREPARED, NOT APPLIED. Blocked on (1) `bin/first-run.sh` (the plugin is installed by the admin account) and (2) Vi's own yes in this thread.
+Status 2026-12-20: PREPARED, NOT APPLIED. First-run is done now; still blocked on Vi's own yes in this thread.
 
 Prepared: `oidc:` block (redirect `https://jellyfin.vedassync.in/sso/OID/redirect/cloudflare`) in security/access/users.yaml; `access-sync plan` shows exactly one change, "create OIDC app vol1: jellyfin oidc".
 
